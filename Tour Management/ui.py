@@ -21,7 +21,7 @@ from config import (APP_TITLE, WINDOW_SIZE, LOGIN_WINDOW_SIZE, SIGNUP_WINDOW_SIZ
                    BACKGROUND_COLOR, CARD_COLOR, TEXT_COLOR, TEXT_LIGHT, TITLE_FONT, HEADER_FONT,
                    SUBHEADER_FONT, BUTTON_FONT, BODY_FONT, SMALL_FONT)
 from database import db_manager
-from logic import validate_date, calculate_distance, calculate_price, read_reviews, write_review
+from logic import validate_date, calculate_distance, calculate_price, calculate_travel_time, read_reviews, write_review
 
 # Toast notification system
 def show_toast(parent, message, duration=3000, toast_type="info"):
@@ -864,7 +864,6 @@ class UserWindow:
             ("📅 Book Trip", self.open_make_booking_window),
             ("📋 My Bookings", self.open_booking_history_window),
             ("⭐ Reviews", self.open_write_review_window),
-            ("ℹ️ About", self.open_about_us_window),
             ("📞 Contact", self.open_contact_us_window)
         ]
 
@@ -1184,26 +1183,6 @@ class UserWindow:
             table_card.columnconfigure(col, weight=1)
         history_win.mainloop()
 
-    def open_about_us_window(self):
-        self.update_sidebar_selection("ℹ️ About")
-        about_win = tk.Toplevel(self.window)
-        configure_modern_window(about_win, "About VAY Travels", "600x500")
-        tk.Label(about_win, text="About VAY Travels", font=("Segoe UI", 24, "bold"), bg=CANVAS, fg=INK).pack(pady=(24, 14))
-        _canvas, scroll_content, _vertical = create_scrollable_area(about_win, CANVAS)
-        card = tk.Frame(scroll_content, bg=SURFACE, padx=28, pady=24)
-        card.pack(padx=50, pady=10, fill="both", expand=True)
-        tk.Label(card, text="Travel made simple", font=("Segoe UI", 18, "bold"), bg=SURFACE, fg=SKY).pack(anchor="w")
-        tk.Label(card, text="VAY Travels brings destination discovery, hotel selection,\nflight choices, and booking management into one easy experience.",
-                 font=("Segoe UI", 12), bg=SURFACE, fg=INK, justify="left").pack(anchor="w", pady=(12, 24))
-        for title, detail in (("Curated stays", "A range of trusted hotels for every budget"),
-                              ("Simple planning", "Clear trip details and transparent pricing"),
-                              ("Traveler support", "Friendly help before and after your journey")):
-            row = tk.Frame(card, bg="#F8FAFC")
-            row.pack(fill="x", pady=4)
-            tk.Label(row, text=title, font=("Segoe UI", 11, "bold"), bg="#F8FAFC", fg=INK, width=18, pady=10).pack(side="left")
-            tk.Label(row, text=detail, font=("Segoe UI", 11), bg="#F8FAFC", fg=MUTED).pack(side="left", padx=10)
-        about_win.mainloop()
-
     def open_contact_us_window(self):
         self.update_sidebar_selection("📞 Contact")
         contact_win = tk.Toplevel(self.window)
@@ -1347,156 +1326,40 @@ class UserWindow:
         distance = calculate_distance(dep_coords[0], dep_coords[1], arr_coords[0], arr_coords[1])
         hotel_price = int(hotel.split('Rs')[-1])
         price = calculate_price(distance, num_people, hotel_price)
+        hours, minutes = calculate_travel_time(distance)
 
         price_win = tk.Toplevel()
-        configure_modern_window(price_win, "Trip summary", "560x480")
+        configure_modern_window(price_win, "Trip summary", "560x420")
         tk.Label(price_win, text="Trip summary", font=("Segoe UI", 24, "bold"), bg=CANVAS, fg=INK).pack(pady=(24, 16))
         _canvas, scroll_content, _vertical = create_scrollable_area(price_win, CANVAS)
         card = tk.Frame(scroll_content, bg=SURFACE, padx=24, pady=20)
         card.pack(fill="x", padx=36)
         tk.Label(card, text=f"{departure}  →  {arrival}", font=("Segoe UI", 18, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        tk.Label(card, text=f"{hotel}  •  {num_people} {'traveler' if num_people == 1 else 'travelers'}", font=("Segoe UI", 12), bg=SURFACE, fg=MUTED).pack(anchor="w", pady=(8, 16))
-        tk.Label(card, text="Total payable", font=("Segoe UI", 11, "bold"), bg=SURFACE, fg=MUTED).pack(anchor="w")
+        tk.Label(card, text=f"{distance:.2f} km  •  {hours} hrs {minutes} min", font=("Segoe UI", 12), bg=SURFACE, fg=MUTED).pack(anchor="w", pady=(8, 16))
         tk.Label(card, text=f"₹{price:,}", font=("Segoe UI", 30, "bold"), bg=SURFACE, fg=SKY).pack(anchor="w")
-        create_modern_button(price_win, "Continue to payment", lambda: self.payment_window(price_win, price, departure, arrival, hotel, num_people), "coral", 26).pack(pady=24)
+        create_modern_button(price_win, "Continue to payment", lambda: self.payment_window(price_win, price), "coral", 26).pack(pady=24)
         price_win.mainloop()
 
-    def payment_window(self, parent, price, departure, arrival, hotel, num_people):
+    def payment_window(self, parent, price):
         parent.destroy()
         pay_win = tk.Toplevel()
-        configure_modern_window(pay_win, "Secure checkout", "760x620")
-
-        header = tk.Frame(pay_win, bg=SURFACE, height=76)
-        header.pack(fill="x")
-        header.pack_propagate(False)
-        tk.Label(header, text="VAY Travels", font=("Segoe UI", 15, "bold"), bg=SURFACE, fg=INK).pack(side="left", padx=28)
-        tk.Label(header, text="🔒 Secure checkout", font=("Segoe UI", 11), bg=SURFACE, fg=MUTED).pack(side="right", padx=28)
-
+        configure_modern_window(pay_win, "Secure payment", "440x360")
+        tk.Label(pay_win, text="Secure payment", font=("Segoe UI", 24, "bold"), bg=CANVAS, fg=INK).pack(pady=(24, 8))
+        tk.Label(pay_win, text=f"Amount due  ₹{price:,}", font=("Segoe UI", 14), bg=CANVAS, fg=MUTED).pack(pady=(0, 20))
         _canvas, scroll_content, _vertical = create_scrollable_area(pay_win, CANVAS)
-        columns = tk.Frame(scroll_content, bg=CANVAS)
-        columns.pack(fill="both", expand=True, padx=28, pady=24)
-
-        left = tk.Frame(columns, bg=SURFACE, padx=24, pady=22)
-        left.pack(side="left", fill="both", expand=True, padx=(0, 12))
-
-        right = tk.Frame(columns, bg=SURFACE, padx=20, pady=20)
-        right.pack(side="right", fill="y", padx=(12, 0), ipadx=8)
-        right.configure(width=230)
-
-        tk.Label(left, text="Choose payment method", font=("Segoe UI", 18, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-
-        method_var = tk.StringVar(value="Card")
-        method_row = tk.Frame(left, bg=SURFACE)
-        method_row.pack(fill="x", pady=(14, 18))
-        for method in ("Card", "UPI"):
-            tk.Radiobutton(method_row, text=method, variable=method_var, value=method,
-                           indicatoron=False, cursor="hand2", font=("Segoe UI", 11, "bold"),
-                           bg="#F8FAFC", fg=INK, selectcolor="#DBEAFE",
-                           activebackground="#EFF6FF", activeforeground=INK,
-                           bd=1, relief="solid", padx=18, pady=9, width=12).pack(side="left", padx=(0, 8))
-
-        card_form = tk.Frame(left, bg=SURFACE)
-        upi_form = tk.Frame(left, bg=SURFACE)
-
-        tk.Label(card_form, text="Name on card", font=("Segoe UI", 10, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        self.card_name_entry = create_entry(card_form, "Enter name", width=38)
-        self.card_name_entry.pack(pady=(6, 12), ipady=7)
-
-        tk.Label(card_form, text="Card number", font=("Segoe UI", 10, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        self.card_number_entry = create_entry(card_form, "1234 5678 9012 3456", width=38)
-        self.card_number_entry.pack(pady=(6, 12), ipady=7)
-
-        def format_card_number(_event=None):
-            if self.card_number_entry.get() == "1234 5678 9012 3456":
-                return
-            digits = "".join(char for char in self.card_number_entry.get() if char.isdigit())[:16]
-            formatted = " ".join(digits[index:index + 4] for index in range(0, len(digits), 4))
-            if self.card_number_entry.get() != formatted:
-                self.card_number_entry.delete(0, tk.END)
-                self.card_number_entry.insert(0, formatted)
-
-        def format_expiry(_event=None):
-            if self.expiry_entry.get() == "MM/YY":
-                return
-            digits = "".join(char for char in self.expiry_entry.get() if char.isdigit())[:4]
-            formatted = digits if len(digits) < 3 else f"{digits[:2]}/{digits[2:]}"
-            if self.expiry_entry.get() != formatted:
-                self.expiry_entry.delete(0, tk.END)
-                self.expiry_entry.insert(0, formatted)
-
-        def format_cvv(_event=None):
-            if self.cvv_entry.get() == "•••":
-                return
-            digits = "".join(char for char in self.cvv_entry.get() if char.isdigit())[:4]
-            if self.cvv_entry.get() != digits:
-                self.cvv_entry.delete(0, tk.END)
-                self.cvv_entry.insert(0, digits)
-
-        self.card_number_entry.bind("<KeyRelease>", format_card_number)
-
-        card_details = tk.Frame(card_form, bg=SURFACE)
-        card_details.pack(fill="x")
-        expiry_group = tk.Frame(card_details, bg=SURFACE)
-        expiry_group.pack(side="left")
-        tk.Label(expiry_group, text="Expiry date", font=("Segoe UI", 10, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        self.expiry_entry = create_entry(expiry_group, "MM/YY", width=14)
-        self.expiry_entry.pack(pady=(6, 0), ipady=7)
-
-        cvv_group = tk.Frame(card_details, bg=SURFACE)
-        cvv_group.pack(side="right")
-        tk.Label(cvv_group, text="CVV", font=("Segoe UI", 10, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        self.cvv_entry = create_entry(cvv_group, "•••", password=True, width=12)
-        self.cvv_entry.pack(pady=(6, 0), ipady=7)
-        self.expiry_entry.bind("<KeyRelease>", format_expiry)
-        self.cvv_entry.bind("<KeyRelease>", format_cvv)
-
-        tk.Label(upi_form, text="UPI ID", font=("Segoe UI", 10, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        self.upi_entry = create_entry(upi_form, "name@bank", width=38)
-        self.upi_entry.pack(pady=(6, 12), ipady=7)
-        tk.Label(upi_form, text="Use your preferred UPI app or enter a valid UPI ID.",
-                 font=("Segoe UI", 10), bg=SURFACE, fg=MUTED, wraplength=380).pack(anchor="w")
-
-        def switch_method(*_args):
-            card_form.pack_forget()
-            upi_form.pack_forget()
-            if method_var.get() == "Card":
-                card_form.pack(fill="x")
-            else:
-                upi_form.pack(fill="x")
-
-        method_var.trace_add("write", switch_method)
-        switch_method()
-
-        tk.Label(right, text="Booking summary", font=("Segoe UI", 14, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
-        tk.Label(right, text=f"{departure} → {arrival}", font=("Segoe UI", 11, "bold"),
-                 bg=SURFACE, fg=INK, wraplength=210).pack(anchor="w", pady=(14, 6))
-        tk.Label(right, text=f"{hotel}\n{num_people} {'traveler' if num_people == 1 else 'travelers'}",
-                 font=("Segoe UI", 10), bg=SURFACE, fg=MUTED, justify="left").pack(anchor="w")
-        tk.Frame(right, bg=BORDER, height=1).pack(fill="x", pady=16)
-        tk.Label(right, text="Total payable", font=("Segoe UI", 10, "bold"), bg=SURFACE, fg=MUTED).pack(anchor="w")
-        tk.Label(right, text=f"₹{price:,}", font=("Segoe UI", 24, "bold"), bg=SURFACE, fg=SKY).pack(anchor="w", pady=(4, 14))
-
-        def complete_selected_payment():
-            if method_var.get() == "Card":
-                name = self.card_name_entry.get()
-                number = self.card_number_entry.get().replace(" ", "")
-                expiry = self.expiry_entry.get()
-                cvv = self.cvv_entry.get()
-                if name in ("", "Enter name") or len(number) < 12 or expiry in ("", "MM/YY") or not cvv:
-                    messagebox.showerror("Payment details", "Please enter valid card details.")
-                    return
-            else:
-                upi = self.upi_entry.get()
-                if upi in ("", "name@bank") or "@" not in upi:
-                    messagebox.showerror("Payment details", "Please enter a valid UPI ID.")
-                    return
-            self.complete_payment(pay_win)
-
-        create_modern_button(right, f"Pay ₹{price:,}", complete_selected_payment, "success", 18).pack(fill="x", ipady=4)
-        tk.Label(right, text="Powered by VAY Secure", font=("Segoe UI", 9), bg=SURFACE, fg=MUTED).pack(pady=(10, 0))
+        card = tk.Frame(scroll_content, bg=SURFACE, padx=24, pady=20)
+        card.pack(fill="x", padx=36)
+        tk.Label(card, text="Card PIN", font=("Segoe UI", 11, "bold"), bg=SURFACE, fg=INK).pack(anchor="w")
+        self.cardpin_entry = create_entry(card, "Enter PIN", password=True, width=30)
+        self.cardpin_entry.pack(pady=(8, 12), ipady=8)
+        create_modern_button(card, "Pay securely", lambda: self.complete_payment(pay_win), "success", 26).pack(ipady=3)
         pay_win.mainloop()
 
     def complete_payment(self, pay_win):
+        pin = self.cardpin_entry.get()
+        if not pin or pin == "Enter PIN":
+            messagebox.showerror("Error", "Card PIN cannot be empty")
+            return
         pay_win.destroy()
         messagebox.showinfo("Success", f"Booking successful! Thank you for choosing {APP_TITLE}!")
 
